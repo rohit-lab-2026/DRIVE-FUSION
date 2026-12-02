@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import referenceImage from "./assets/drivefusion-reference.png";
 import AuthPage from "./AuthPage";
+import Dashboard from "./Dashboard";
+import { clearSession } from "./api";
 
 const drives = [
   { name: "Google Drive", className: "google", mark: "G" },
@@ -82,6 +84,7 @@ function App() {
   const [activeSection, setActiveSection] = useState("top");
   const [toast, setToast] = useState("");
   const [showAuth, setShowAuth] = useState(false);
+  const [showDash, setShowDash] = useState(false);
   const [theme, setTheme] = useState(() => localStorage.getItem("drivefusion_theme") || "light");
   const [user, setUser] = useState(() => { try { return JSON.parse(localStorage.getItem("drivefusion_user")) || null; } catch { return null; } });
 
@@ -115,14 +118,23 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const openAuth = () => { setMenuOpen(false); setShowAuth(true); };
+  // Logged-in visitors go to their dashboard; everyone else to the login screen.
+  const startAction = () => { setMenuOpen(false); if (user) setShowDash(true); else setShowAuth(true); };
+  const signOut = (message) => {
+    clearSession();
+    setUser(null);
+    setShowDash(false);
+    setToast(typeof message === "string" ? message : "You have been signed out.");
+  };
 
   const scrollTo = (id) => {
     setMenuOpen(false);
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   };
 
-  if (showAuth) return <AuthPage onBack={() => setShowAuth(false)} onAuthenticated={(nextUser) => { setUser(nextUser); setShowAuth(false); setToast(`Welcome back, ${nextUser.fullName}.`); }} />;
+  if (showAuth) return <AuthPage onBack={() => setShowAuth(false)} onAuthenticated={(nextUser) => { setUser(nextUser); setShowAuth(false); setShowDash(true); setToast(`Welcome back, ${nextUser.fullName}.`); }} />;
+
+  if (showDash && user) return <Dashboard user={user} theme={theme} setTheme={setTheme} onHome={() => setShowDash(false)} onSignOut={signOut} />;
 
   return (
     <div className="app" id="top">
@@ -143,7 +155,7 @@ function App() {
               <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>
                 {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
               </button>
-              <button className="btn btn-outline" onClick={openAuth}>Log In</button>
+              <button className="btn btn-outline" onClick={startAction}>{user ? "My Files" : "Log In"}</button>
               <button className="btn btn-primary" onClick={() => scrollTo("cta")}>Get Started <ArrowRight size={17} /></button>
             </div>
           </nav>
@@ -152,7 +164,7 @@ function App() {
             <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>
               {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
             </button>
-            <button className="login-link" onClick={openAuth}>{user ? user.fullName : "Log In"}</button>
+            <button className="login-link" onClick={startAction}>{user ? user.fullName : "Log In"}</button>
             <button className="btn btn-primary nav-cta" onClick={() => scrollTo("cta")}>
               Get Started <ArrowRight size={17} />
             </button>
@@ -413,7 +425,7 @@ function App() {
             <div className="eyebrow"><Sparkles size={15} /> Your files, unified</div>
             <h2>Ready to bring your drives <span>home?</span></h2>
             <p>Connect your cloud storage and experience one clean place for everything.</p>
-            <button className="btn btn-white btn-large" onClick={openAuth}>
+            <button className="btn btn-white btn-large" onClick={startAction}>
               Get Started For Free <ArrowRight size={18} />
             </button>
           </div>
@@ -424,8 +436,8 @@ function App() {
             <span className="mini-label">NEXT STEP</span>
             <h3>Login and connect your first drive.</h3>
           </div>
-          <button className="btn btn-primary" onClick={openAuth}>
-            Continue to Login <ArrowRight size={17} />
+          <button className="btn btn-primary" onClick={startAction}>
+            {user ? "Open My Files" : "Continue to Login"} <ArrowRight size={17} />
           </button>
         </section>
       </main>

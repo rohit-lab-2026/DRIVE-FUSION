@@ -94,6 +94,38 @@ This is still demo-grade (no real user database, in-memory session store),
 but the emails are real. For production you'd add a real database and send from
 your own authenticated domain (better inbox placement).
 
+## My Files dashboard (file storage)
+
+After logging in, the visitor lands on a dashboard where they can manage their own files:
+
+- Upload files (button or drag and drop), up to **10 MB per file** and **100 MB per account**
+- Search by name, sort by date / name / size
+- Download, rename and delete (with a confirmation step)
+- Create a public share link for a file and turn it off again; the **Shared by me** tab lists shared files
+- Storage meter, dark/light theme, responsive layout
+
+Files are stored in MongoDB (a `files` collection), so they survive Render restarts. The drive providers
+(Google Drive, OneDrive, Dropbox, Box, Mega) are shown as "Soon": connecting them needs OAuth credentials
+for each provider and is not built yet.
+
+### File API
+
+All routes except the public share link need `Authorization: Bearer <token>` from `POST /api/login`.
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/files?q=&sort=name\|size\|date&dir=asc\|desc&shared=1` | List files + storage summary |
+| GET | `/api/storage` | Storage used / quota |
+| POST | `/api/files/upload?name=&type=` | Upload one file (raw bytes as body, `Content-Type: application/octet-stream`) |
+| GET | `/api/files/:id/download` | Download your file |
+| PATCH | `/api/files/:id` | Rename: `{ "name": "new.txt" }` |
+| POST | `/api/files/:id/share` | Share link on/off: `{ "enabled": true }` |
+| DELETE | `/api/files/:id` | Delete |
+| GET | `/api/share/:token` | Public download through a share link (no login) |
+
+Uploaded files are always served as downloads (`Content-Disposition: attachment`, `nosniff`), so an uploaded
+HTML file can never run on the site's origin.
+
 ## Deploying on Render (single Web Service)
 
 The Express server also serves the built frontend, so one service runs everything on one origin (no CORS/cookie issues).
