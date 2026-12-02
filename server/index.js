@@ -7,6 +7,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { fileURLToPath } from 'url';
 import { connectDB, isDbConnected, User } from './db.js';
+import { registerFileRoutes } from './files.js';
 
 // Express instance
 const app = express();
@@ -361,6 +362,10 @@ app.post('/api/reset-password', requireDb, async (req, res) => {
         res.status(500).json({ message: 'Could not reset the password.' });
     }
 });
+
+// File storage routes for the dashboard (upload, list, download, rename,
+// delete, share links). See server/files.js.
+registerFileRoutes(app, { requireAuth, requireDb });
 
 // Serve the built React frontend (run `npm run build` in the project root first)
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

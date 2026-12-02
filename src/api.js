@@ -14,7 +14,12 @@
 // Set VITE_API_URL at build time only if the API is hosted somewhere else.
 const SERVER_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:4040');
 
-class ApiError extends Error {}
+class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
 
 // `credentials: 'include'` is required so the session cookie the server sets
 // (used to check OTPs) is sent back on the next request, even across ports
@@ -33,7 +38,7 @@ async function apiRequest(path, body) {
   }
 
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ApiError(data.message || 'Request failed.');
+  if (!response.ok) throw new ApiError(data.message || 'Request failed.', response.status);
   return data;
 }
 
@@ -79,3 +84,95 @@ export async function getCurrentUser() {
     return null;
   }
 }
+
+
+// ---------------------------------------------------------------------------
+// File storage (dashboard). Every call sends the login token as a Bearer
+// header; the server only ever returns the logged-in user's own files.
+// ---------------------------------------------------------------------------
+
+function authHeaders(extra = {}) {
+  const token = localStorage.getItem('drivefusion_token');
+  return { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...extra };
+}
+
+async function fileRequest(path, { method = 'GET', body, headers } = {}) {
+  let response;
+  try {
+    response = await fetch(`${SERVER_URL}${path}`, {
+      method,
+      headers: authHeaders(headers),
+      body,
+    });
+  } catch {
+    throw new ApiError('Could not reach the server. Please check your connection.');
+  }
+  return response;
+}
+
+async function jsonRequest(path, options) {
+  const response = await fileRequest(path, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new ApiError(data.message || 'Request failed.', response.status);
+  return data;
+}
+
+export const filesApi = {
+  list({ q = '', sort = 'date', dir = 'desc', shared = false } = {}) {
+    const params = new URLSearchParams({ sort, dir });
+    if (q) params.set('q', q);
+    if (shared) params.set('shared', '1');
+    return jsonRequest(`/api/files?${params}`);
+  },
+
+  // Sends the raw file bytes; the name and type travel in the query string.
+  upload(file) {
+    const params = new URLSearchParams({ name: file.name, type: file.type || 'application/octet-stream' });
+    return jsonRequest(`/api/files/upload?${params}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file,
+    });
+  },
+
+  rename(id, name) {
+    return jsonRequest(`/api/files/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  setShared(id, enabled) {
+    return jsonRequest(`/api/files/${id}/share`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    });
+  },
+
+  remove(id) {
+    return jsonRequest(`/api/files/${id}`, { method: 'DELETE' });
+  },
+
+  // Downloads through fetch so the Authorization header is sent, then saves the blob.
+  async download(file) {
+    const response = await fileRequest(`/api/files/${file.id}/download`);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new ApiError(data.message || 'Could not download the file.', response.status);
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = file.name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  shareUrl(token) {
+    return `${SERVER_URL || window.location.origin}/api/share/${token}`;
+  },
+};
