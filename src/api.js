@@ -86,6 +86,22 @@ export async function getCurrentUser() {
 }
 
 
+// Ask the server whether the saved login is still valid (expired / invalid
+// tokens are cleared so the site never shows a stale "logged in" name).
+export async function validateSession() {
+  const token = localStorage.getItem('drivefusion_token');
+  if (!token) return false;
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (payload.exp && payload.exp * 1000 < Date.now()) { clearSession(); return false; }
+  } catch { clearSession(); return false; }
+  try {
+    const res = await fetch(`${SERVER_URL}/api/storage`, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 401) { clearSession(); return false; }
+  } catch { /* server asleep or offline: keep the session */ }
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // File storage (dashboard). Every call sends the login token as a Bearer
 // header; the server only ever returns the logged-in user's own files.
