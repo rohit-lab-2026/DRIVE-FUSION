@@ -182,7 +182,6 @@ function App() {
             <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>
               {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
             </button>
-            <button className={user ? "login-link user-chip" : "login-link"} onClick={startAction}>{user ? <><span className="user-dot">{(user.fullName || "U").trim().charAt(0).toUpperCase()}</span>{user.fullName}</> : "Log In"}</button>
             <button className="btn btn-primary nav-cta" onClick={() => scrollTo("cta")}>
               Get Started <ArrowRight size={17} />
             </button>
