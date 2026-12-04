@@ -213,3 +213,61 @@ export const drivesApi = {
     return jsonRequest(`/api/drives/${provider}`, { method: 'DELETE' });
   },
 };
+
+export const poolApi = {
+  summary(refresh = false) { return jsonRequest(`/api/pool/summary${refresh ? '?refresh=1' : ''}`); },
+  connect() { return jsonRequest('/api/pool/accounts/connect', { method: 'POST' }); },
+  removeAccount(id) { return jsonRequest(`/api/pool/accounts/${id}`, { method: 'DELETE' }); },
+  items({ folder = null, q = '' } = {}) {
+    const params = new URLSearchParams();
+    if (folder) params.set('folder', folder);
+    if (q) params.set('q', q);
+    return jsonRequest(`/api/pool/items?${params}`);
+  },
+  createFolder(name, parent = null) {
+    return jsonRequest('/api/pool/folders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, parent }) });
+  },
+  renameFolder(id, name) {
+    return jsonRequest(`/api/pool/folders/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+  },
+  removeFolder(id) { return jsonRequest(`/api/pool/folders/${id}`, { method: 'DELETE' }); },
+  updateFile(id, patch) {
+    return jsonRequest(`/api/pool/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+  },
+  removeFile(id) { return jsonRequest(`/api/pool/files/${id}`, { method: 'DELETE' }); },
+
+  // XMLHttpRequest (not fetch) so the browser can report upload progress.
+  upload(file, { folder = null, strategy = 'most-free', onProgress } = {}) {
+    return new Promise((resolve, reject) => {
+      const params = new URLSearchParams({ name: file.name, type: file.type || 'application/octet-stream', strategy });
+      if (folder) params.set('folder', folder);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${SERVER_URL}/api/pool/upload?${params}`);
+      const token = localStorage.getItem('drivefusion_token');
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
+      xhr.onerror = () => reject(new ApiError('Could not reach the server. Please check your connection.'));
+      xhr.onload = () => {
+        let data = {};
+        try { data = JSON.parse(xhr.responseText); } catch { /* not json */ }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+        else reject(new ApiError(data.message || 'Upload failed.', xhr.status));
+      };
+      xhr.send(file);
+    });
+  },
+
+  async download(file) {
+    const response = await fileRequest(`/api/pool/files/${file.id}/download`);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new ApiError(data.message || 'Could not download the file.', response.status);
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url; link.download = file.name;
+    document.body.appendChild(link); link.click(); link.remove();
+    URL.revokeObjectURL(url);
+  },
+};

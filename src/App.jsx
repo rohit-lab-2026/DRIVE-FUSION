@@ -123,9 +123,10 @@ function App() {
   const [driveNotice, setDriveNotice] = useState(null);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const result = params.get('drive');
+    const pool = params.get('pool');
+    const result = params.get('drive') || pool;
     if (!result) return;
-    setDriveNotice({ result, provider: params.get('provider') });
+    setDriveNotice({ result, provider: pool ? 'pool' : params.get('provider') });
     window.history.replaceState({}, '', window.location.pathname);
     if (user) setShowDash(true); else setShowAuth(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps

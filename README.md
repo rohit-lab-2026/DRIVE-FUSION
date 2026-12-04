@@ -106,6 +106,21 @@ After logging in, the visitor lands on a dashboard where they can manage their o
 
 Files are stored in MongoDB (a `files` collection), so they survive Render restarts.
 
+### Pooled Drive (several Google accounts as one storage)
+
+The **Pooled Drive** tab combines any number of Google Drive accounts into a single storage space:
+
+- Connect as many Google accounts as you like; the tab shows the **total / used / free** space of the whole pool and of each account.
+- **Upload once.** DriveFusion sends the file to one account chosen by the routing setting: *most free space*, *round-robin* or *priority (oldest account first)*. If one account fails it tries the next that fits.
+- **Virtual folders** (create, rename, delete, move files between them) are stored in MongoDB, so a folder can hold files from different accounts.
+- Download, rename, move and delete; a progress panel in the corner shows every upload.
+- Each account keeps its files in a **DriveFusion** folder. The app only asks for Google's `drive.file` scope, so it can see only files it created, never the rest of your Drive.
+- Limits: 50 MB per file (the file is held in server memory while it is uploaded). Disconnecting an account removes its files from DriveFusion's list; the files stay in that Google Drive.
+
+Set up (once): Google Cloud Console → create a project → enable **Google Drive API** → OAuth consent screen (External, *Testing*, add your Gmail addresses as test users) → Credentials → OAuth client ID (Web application) → add the redirect URI
+`https://<host>/api/pool/callback` → put the ID and secret in `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
+Pool API: `GET /api/pool/summary`, `POST /api/pool/accounts/connect`, `DELETE /api/pool/accounts/:id`, `GET /api/pool/items?folder=&q=`, `POST/PATCH/DELETE /api/pool/folders[/:id]`, `POST /api/pool/upload?name=&type=&folder=&strategy=`, `GET/PATCH/DELETE /api/pool/files/:id[/download]`.
+
 ### Connecting cloud drives
 
 The sidebar lists **Google Drive, OneDrive, Dropbox and Box**. A provider shows a **Connect** button once its
