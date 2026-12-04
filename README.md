@@ -104,9 +104,37 @@ After logging in, the visitor lands on a dashboard where they can manage their o
 - Create a public share link for a file and turn it off again; the **Shared by me** tab lists shared files
 - Storage meter, dark/light theme, responsive layout
 
-Files are stored in MongoDB (a `files` collection), so they survive Render restarts. The drive providers
-(Google Drive, OneDrive, Dropbox, Box, Mega) are shown as "Soon": connecting them needs OAuth credentials
-for each provider and is not built yet.
+Files are stored in MongoDB (a `files` collection), so they survive Render restarts.
+
+### Connecting cloud drives
+
+The sidebar lists **Google Drive, OneDrive, Dropbox and Box**. A provider shows a **Connect** button once its
+OAuth keys are set on the server (otherwise "Not set up"). Connect sends you to the provider's consent screen;
+afterwards the drive's files (name, size, modified date, search, "Open" link) appear inside the dashboard.
+Access is read-only. Tokens are stored AES-256-GCM encrypted and refreshed automatically; **Disconnect** deletes them.
+Mega is not offered because it has no OAuth login.
+
+Create an OAuth app per provider and add this redirect URI (replace the host with your own):
+
+| Provider | Env vars | Redirect URI | Scope used |
+|---|---|---|---|
+| Google Drive | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `https://<host>/api/drives/google/callback` | `drive.metadata.readonly` |
+| OneDrive | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | `https://<host>/api/drives/onedrive/callback` | `Files.Read offline_access` |
+| Dropbox | `DROPBOX_APP_KEY`, `DROPBOX_APP_SECRET` | `https://<host>/api/drives/dropbox/callback` | `files.metadata.read` |
+| Box | `BOX_CLIENT_ID`, `BOX_CLIENT_SECRET` | `https://<host>/api/drives/box/callback` | read |
+
+Notes: Google's `drive.metadata.readonly` is a restricted scope, so keep the OAuth consent screen in *Testing* and add
+test users (or complete Google verification). Set `PUBLIC_URL` if the app runs behind a proxy so the redirect URI matches.
+
+### Drive API
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/drives` | Providers: configured / connected / account |
+| POST | `/api/drives/:provider/connect` | Returns `{ url }` for the provider consent screen |
+| GET | `/api/drives/:provider/callback` | OAuth return; redirects to `/?drive=connected\|denied\|failed` |
+| GET | `/api/drives/:provider/files?q=` | List / search files of the connected drive |
+| DELETE | `/api/drives/:provider` | Disconnect |
 
 ### File API
 
@@ -137,7 +165,8 @@ The Express server also serves the built frontend, so one service runs everythin
 | Start Command | `node server/index.js` |
 
 Environment variables (Render dashboard → Environment):
-- `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `SESSION_SECRET` (and optionally `MAIL_FROM_NAME`)
+- `MONGODB_URI`, `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `SESSION_SECRET`, `APP_ORIGIN`, `ADMIN_KEY` (and optionally `MAIL_FROM_NAME`)
+- Optional: `PUBLIC_URL`, `ENCRYPTION_KEY` and the drive OAuth keys above
 - Do **not** set `PORT` — Render provides it.
 
 Works on Render's **free** instance type: Brevo is called over HTTPS, and free Render services only block SMTP ports.

@@ -176,3 +176,24 @@ export const filesApi = {
     return `${SERVER_URL || window.location.origin}/api/share/${token}`;
   },
 };
+
+export const drivesApi = {
+  list() {
+    return jsonRequest('/api/drives');
+  },
+
+  // Asks the server for the provider's consent-screen address.
+  connect(provider) {
+    return jsonRequest(`/api/drives/${provider}/connect`, { method: 'POST' });
+  },
+
+  files(provider, q = '') {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    return jsonRequest(`/api/drives/${provider}/files?${params}`);
+  },
+
+  disconnect(provider) {
+    return jsonRequest(`/api/drives/${provider}`, { method: 'DELETE' });
+  },
+};
