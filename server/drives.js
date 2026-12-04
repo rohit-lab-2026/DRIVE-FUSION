@@ -375,3 +375,4 @@ export function registerDriveRoutes(app, { requireAuth, requireDb, jwtSecret }) 
 }
 
 export const _test = { PROVIDERS, encrypt, decrypt };
+export { encrypt, decrypt };

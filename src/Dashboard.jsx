@@ -2,41 +2,19 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Archive, ArrowLeft, Check, Cloud, Copy, Download, File as FileIcon, FileText, FolderOpen,
   HardDrive, Image as ImageIcon, Film, Link2, LogOut, Moon, Music, Pencil, Search, Share2,
-  Folder, ExternalLink, Plug, RefreshCw, Sun, Trash2, UploadCloud, X,
+  Folder, ExternalLink, Layers, Plug, RefreshCw, Sun, Trash2, UploadCloud, X,
 } from 'lucide-react';
 import { drivesApi, filesApi } from './api';
+import { formatSize, formatDate, iconFor } from './fileUtils';
+import PoolView from './PoolView';
 
 const DRIVE_NAMES = { google: 'Google Drive', onedrive: 'OneDrive', dropbox: 'Dropbox', box: 'Box' };
-
-function formatSize(bytes = 0) {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ['KB', 'MB', 'GB'];
-  let value = bytes / 1024;
-  let i = 0;
-  while (value >= 1024 && i < units.length - 1) { value /= 1024; i += 1; }
-  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[i]}`;
-}
-
-function formatDate(value) {
-  return new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-function iconFor(file) {
-  const type = file.mimeType || '';
-  const name = file.name.toLowerCase();
-  if (type.startsWith('image/')) return { Icon: ImageIcon, tone: 'purple' };
-  if (type.startsWith('video/')) return { Icon: Film, tone: 'pink' };
-  if (type.startsWith('audio/')) return { Icon: Music, tone: 'green' };
-  if (type === 'application/pdf' || type.startsWith('text/') || /\.(docx?|txt|md|pptx?|xlsx?|csv)$/.test(name)) return { Icon: FileText, tone: 'blue' };
-  if (/\.(zip|rar|7z|tar|gz)$/.test(name)) return { Icon: Archive, tone: 'orange' };
-  return { Icon: FileIcon, tone: 'blue' };
-}
 
 export default function Dashboard({ user, theme, setTheme, onHome, onSignOut, driveNotice, clearDriveNotice }) {
   const [files, setFiles] = useState([]);
   const [storage, setStorage] = useState({ used: 0, count: 0, quota: 1, maxFileSize: 0 });
   const [view, setView] = useState('all');           // all | shared
-  const [source, setSource] = useState('mine');       // mine | google | onedrive | dropbox | box
+  const [source, setSource] = useState('pool');       // pool | mine | google | onedrive | dropbox | box
   const [drives, setDrives] = useState([]);
   const [remote, setRemote] = useState({ files: [], loading: false, error: '' });
   const [search, setSearch] = useState('');
@@ -92,7 +70,7 @@ export default function Dashboard({ user, theme, setTheme, onHome, onSignOut, dr
   // Result of the connect step (the provider sent the browser back to us).
   useEffect(() => {
     if (!driveNotice) return;
-    const name = DRIVE_NAMES[driveNotice.provider] || 'The drive';
+    const name = driveNotice.provider === 'pool' ? 'Google account' : (DRIVE_NAMES[driveNotice.provider] || 'The drive');
     if (driveNotice.result === 'connected') { notify(`${name} connected.`); setSource(driveNotice.provider); }
     else if (driveNotice.result === 'denied') notify(`${name} was not connected because access was declined.`, 'error');
     else notify(`Could not connect ${name}. Please try again.`, 'error');
@@ -101,7 +79,7 @@ export default function Dashboard({ user, theme, setTheme, onHome, onSignOut, dr
   }, [driveNotice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadRemote = useCallback(async () => {
-    if (source === 'mine') return;
+    if (source === 'mine' || source === 'pool') return;
     setRemote((r) => ({ ...r, loading: true, error: '' }));
     try {
       const data = await drivesApi.files(source, search.trim());
@@ -113,7 +91,7 @@ export default function Dashboard({ user, theme, setTheme, onHome, onSignOut, dr
   }, [source, search, handleError]);
 
   useEffect(() => {
-    if (source === 'mine') return undefined;
+    if (source === 'mine' || source === 'pool') return undefined;
     const timer = window.setTimeout(loadRemote, search ? 350 : 0);
     return () => window.clearTimeout(timer);
   }, [loadRemote, search, source]);
@@ -160,6 +138,7 @@ export default function Dashboard({ user, theme, setTheme, onHome, onSignOut, dr
   const onDrop = (event) => {
     event.preventDefault();
     setDragging(false);
+    if (source !== 'mine') return;
     uploadFiles(event.dataTransfer.files);
   };
 
@@ -208,8 +187,9 @@ export default function Dashboard({ user, theme, setTheme, onHome, onSignOut, dr
         <div className="fm-logo"><span>D</span> Drive<b>Fusion</b></div>
 
         <nav className="fm-nav" aria-label="Dashboard">
-          <button className={view === 'all' ? 'active' : ''} onClick={() => setView('all')}><FolderOpen size={17} /> My Files</button>
-          <button className={view === 'shared' ? 'active' : ''} onClick={() => setView('shared')}><Share2 size={17} /> Shared by me</button>
+          <button className={source === 'pool' ? 'active' : ''} onClick={() => { setSource('pool'); setSearch(''); }}><Layers size={17} /> Pooled Drive</button>
+          <button className={source === 'mine' && view === 'all' ? 'active' : ''} onClick={() => { setSource('mine'); setView('all'); setSearch(''); }}><FolderOpen size={17} /> My Files</button>
+          <button className={source === 'mine' && view === 'shared' ? 'active' : ''} onClick={() => { setSource('mine'); setView('shared'); setSearch(''); }}><Share2 size={17} /> Shared by me</button>
           <button onClick={onHome}><ArrowLeft size={17} /> Back to website</button>
         </nav>
 
@@ -251,6 +231,7 @@ export default function Dashboard({ user, theme, setTheme, onHome, onSignOut, dr
         </div>
       </aside>
 
+      {source === 'pool' ? <PoolView theme={theme} setTheme={setTheme} notify={notify} handleError={handleError} /> : (
       <main className="fm-main">
         <header className="fm-top">
           <div>
@@ -380,6 +361,7 @@ export default function Dashboard({ user, theme, setTheme, onHome, onSignOut, dr
           </>
         )}
       </main>
+      )}
 
       {toast.text && <div className={`toast ${toast.type === 'error' ? 'toast-error' : ''}`} role="status">{toast.type === 'error' ? <X size={17} /> : <Check size={17} />} {toast.text}<button aria-label="Dismiss" onClick={() => setToast({ text: '', type: 'ok' })}><X size={15} /></button></div>}
     </div>

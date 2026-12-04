@@ -123,9 +123,10 @@ function App() {
   const [driveNotice, setDriveNotice] = useState(null);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const result = params.get('drive');
+    const pool = params.get('pool');
+    const result = params.get('drive') || pool;
     if (!result) return;
-    setDriveNotice({ result, provider: params.get('provider') });
+    setDriveNotice({ result, provider: pool ? 'pool' : params.get('provider') });
     window.history.replaceState({}, '', window.location.pathname);
     if (user) setShowDash(true); else setShowAuth(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -182,6 +183,7 @@ function App() {
             <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>
               {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
             </button>
+            {user && <button className="login-link user-chip" onClick={startAction}><span className="user-dot">{(user.fullName || "U").trim().charAt(0).toUpperCase()}</span>{user.fullName}</button>}
             <button className="btn btn-primary nav-cta" onClick={() => scrollTo("cta")}>
               Get Started <ArrowRight size={17} />
             </button>

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'url';
 import { connectDB, isDbConnected, User } from './db.js';
 import { registerFileRoutes } from './files.js';
 import { registerDriveRoutes } from './drives.js';
+import { registerPoolRoutes } from './pool.js';
 
 // Express instance
 const app = express();
@@ -402,6 +403,7 @@ registerFileRoutes(app, { requireAuth, requireDb });
 
 // Connected cloud drives (Google Drive, OneDrive, Dropbox, Box). See server/drives.js.
 registerDriveRoutes(app, { requireAuth, requireDb, jwtSecret: JWT_SECRET });
+registerPoolRoutes(app, { requireAuth, requireDb, jwtSecret: JWT_SECRET });
 
 // Serve the built React frontend (run `npm run build` in the project root first)
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
