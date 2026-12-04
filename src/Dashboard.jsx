@@ -2,11 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Archive, ArrowLeft, Check, Cloud, Copy, Download, File as FileIcon, FileText, FolderOpen,
   HardDrive, Image as ImageIcon, Film, Link2, LogOut, Moon, Music, Pencil, Search, Share2,
-  Sun, Trash2, UploadCloud, X,
+  Folder, ExternalLink, Plug, RefreshCw, Sun, Trash2, UploadCloud, X,
 } from 'lucide-react';
-import { filesApi } from './api';
+import { drivesApi, filesApi } from './api';
 
-const PROVIDERS = ['Google Drive', 'OneDrive', 'Dropbox', 'Box', 'Mega'];
+const DRIVE_NAMES = { google: 'Google Drive', onedrive: 'OneDrive', dropbox: 'Dropbox', box: 'Box' };
 
 function formatSize(bytes = 0) {
   if (bytes < 1024) return `${bytes} B`;
@@ -32,10 +32,13 @@ function iconFor(file) {
   return { Icon: FileIcon, tone: 'blue' };
 }
 
-export default function Dashboard({ user, theme, setTheme, onHome, onSignOut }) {
+export default function Dashboard({ user, theme, setTheme, onHome, onSignOut, driveNotice, clearDriveNotice }) {
   const [files, setFiles] = useState([]);
   const [storage, setStorage] = useState({ used: 0, count: 0, quota: 1, maxFileSize: 0 });
   const [view, setView] = useState('all');           // all | shared
+  const [source, setSource] = useState('mine');       // mine | google | onedrive | dropbox | box
+  const [drives, setDrives] = useState([]);
+  const [remote, setRemote] = useState({ files: [], loading: false, error: '' });
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('date-desc');
   const [loading, setLoading] = useState(true);
@@ -79,6 +82,57 @@ export default function Dashboard({ user, theme, setTheme, onHome, onSignOut }) 
     const timer = window.setTimeout(load, search ? 250 : 0);
     return () => window.clearTimeout(timer);
   }, [load, search]);
+
+  const loadDrives = useCallback(async () => {
+    try { setDrives((await drivesApi.list()).drives); } catch (err) { if (err.status === 401) handleError(err); }
+  }, [handleError]);
+
+  useEffect(() => { loadDrives(); }, [loadDrives]);
+
+  // Result of the connect step (the provider sent the browser back to us).
+  useEffect(() => {
+    if (!driveNotice) return;
+    const name = DRIVE_NAMES[driveNotice.provider] || 'The drive';
+    if (driveNotice.result === 'connected') { notify(`${name} connected.`); setSource(driveNotice.provider); }
+    else if (driveNotice.result === 'denied') notify(`${name} was not connected because access was declined.`, 'error');
+    else notify(`Could not connect ${name}. Please try again.`, 'error');
+    clearDriveNotice?.();
+    loadDrives();
+  }, [driveNotice]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const loadRemote = useCallback(async () => {
+    if (source === 'mine') return;
+    setRemote((r) => ({ ...r, loading: true, error: '' }));
+    try {
+      const data = await drivesApi.files(source, search.trim());
+      setRemote({ files: data.files, loading: false, error: '' });
+    } catch (err) {
+      if (err.status === 401) { handleError(err); return; }
+      setRemote({ files: [], loading: false, error: err.message });
+    }
+  }, [source, search, handleError]);
+
+  useEffect(() => {
+    if (source === 'mine') return undefined;
+    const timer = window.setTimeout(loadRemote, search ? 350 : 0);
+    return () => window.clearTimeout(timer);
+  }, [loadRemote, search, source]);
+
+  const connectDrive = async (drive) => {
+    try {
+      const { url } = await drivesApi.connect(drive.id);
+      window.location.href = url;
+    } catch (err) { handleError(err); }
+  };
+
+  const disconnectDrive = async (drive) => {
+    try {
+      await drivesApi.disconnect(drive.id);
+      if (source === drive.id) setSource('mine');
+      notify(`${drive.name} disconnected.`);
+      await loadDrives();
+    } catch (err) { handleError(err); }
+  };
 
   const uploadFiles = async (list) => {
     const chosen = Array.from(list || []);
@@ -168,9 +222,25 @@ export default function Dashboard({ user, theme, setTheme, onHome, onSignOut }) 
 
         <div className="fm-card fm-drives">
           <span className="fm-label">DRIVES</span>
-          <div className="fm-drive on"><HardDrive size={16} /> DriveFusion Storage <Check size={14} /></div>
-          {PROVIDERS.map((name) => (
-            <div className="fm-drive off" key={name} title="Connecting this provider is coming soon"><Cloud size={16} /> {name} <em>Soon</em></div>
+          <button className={`fm-drive on ${source === 'mine' ? 'current' : ''}`} onClick={() => { setSource('mine'); setSearch(''); }}><HardDrive size={16} /> <span>DriveFusion Storage</span></button>
+          {drives.map((drive) => (
+            <div className={`fm-drive-row ${source === drive.id ? 'current' : ''}`} key={drive.id}>
+              {drive.connected ? (
+                <>
+                  <button className="fm-drive on" onClick={() => { setSource(drive.id); setSearch(''); }} title={drive.account || drive.name}>
+                    <Cloud size={16} /> <span>{drive.name}</span>
+                  </button>
+                  <button className="fm-mini" onClick={() => disconnectDrive(drive)} aria-label={`Disconnect ${drive.name}`} title="Disconnect"><X size={14} /></button>
+                </>
+              ) : drive.configured ? (
+                <>
+                  <span className="fm-drive off"><Cloud size={16} /> <span>{drive.name}</span></span>
+                  <button className="fm-connect" onClick={() => connectDrive(drive)}><Plug size={13} /> Connect</button>
+                </>
+              ) : (
+                <span className="fm-drive off" title="The site owner has not added the keys for this drive yet"><Cloud size={16} /> <span>{drive.name}</span><em>Not set up</em></span>
+              )}
+            </div>
           ))}
         </div>
 
@@ -184,14 +254,14 @@ export default function Dashboard({ user, theme, setTheme, onHome, onSignOut }) 
       <main className="fm-main">
         <header className="fm-top">
           <div>
-            <h1>{view === 'shared' ? 'Shared by me' : `Hi ${firstName}, here are your files`}</h1>
-            <p>{view === 'shared' ? 'Files with a public link. Turn sharing off at any time.' : 'Upload, search and share everything from one place.'}</p>
+            <h1>{source !== 'mine' ? (DRIVE_NAMES[source] || 'Drive') : view === 'shared' ? 'Shared by me' : `Hi ${firstName}, here are your files`}</h1>
+            <p>{source !== 'mine' ? `Showing the files in your connected ${DRIVE_NAMES[source]} account${drives.find((d) => d.id === source)?.account ? ` (${drives.find((d) => d.id === source).account})` : ''}.` : view === 'shared' ? 'Files with a public link. Turn sharing off at any time.' : 'Upload, search and share everything from one place.'}</p>
           </div>
           <div className="fm-top-actions">
             <button className="fm-icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle theme">
               {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
             </button>
-            <button className="btn btn-primary" onClick={() => inputRef.current?.click()}><UploadCloud size={17} /> Upload files</button>
+            {source === 'mine' && <button className="btn btn-primary" onClick={() => inputRef.current?.click()}><UploadCloud size={17} /> Upload files</button>}
             <input ref={inputRef} type="file" multiple hidden onChange={(e) => { uploadFiles(e.target.files); e.target.value = ''; }} />
           </div>
         </header>
@@ -201,16 +271,57 @@ export default function Dashboard({ user, theme, setTheme, onHome, onSignOut }) 
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search files by name" aria-label="Search files" />
             {search && <button onClick={() => setSearch('')} aria-label="Clear search"><X size={14} /></button>}
           </label>
-          <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort files">
+          {source === 'mine' && <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort files">
             <option value="date-desc">Newest first</option>
             <option value="date-asc">Oldest first</option>
             <option value="name-asc">Name A–Z</option>
             <option value="name-desc">Name Z–A</option>
             <option value="size-desc">Largest first</option>
             <option value="size-asc">Smallest first</option>
-          </select>
+          </select>}
+          {source !== 'mine' && <button className="fm-icon-btn" onClick={loadRemote} aria-label="Refresh" title="Refresh"><RefreshCw size={16} /></button>}
         </div>
 
+        {source !== 'mine' ? (
+          <section className="fm-list" aria-live="polite">
+            {remote.loading ? <p className="fm-empty">Loading files from {DRIVE_NAMES[source]}…</p>
+              : remote.error ? (
+                <div className="fm-empty">
+                  <Cloud size={30} />
+                  <h3>Could not load this drive</h3>
+                  <p>{remote.error}</p>
+                  <button className="btn btn-outline" onClick={() => { const d = drives.find((x) => x.id === source); if (d) connectDrive(d); }}>Reconnect {DRIVE_NAMES[source]}</button>
+                </div>
+              ) : remote.files.length === 0 ? (
+                <div className="fm-empty">
+                  <FolderOpen size={30} />
+                  <h3>{search ? 'No files match your search' : 'This drive is empty'}</h3>
+                  <p>{search ? 'Try a different name.' : 'Files you add to this drive will appear here.'}</p>
+                </div>
+              ) : (
+                <>
+                  <div className="fm-row fm-head"><span>Name</span><span>Size</span><span>Modified</span><span /></div>
+                  {remote.files.map((file) => {
+                    const { Icon, tone } = file.folder ? { Icon: Folder, tone: 'orange' } : iconFor({ name: file.name, mimeType: file.mimeType });
+                    return (
+                      <div className="fm-row" key={file.id}>
+                        <div className="fm-name">
+                          <span className={`fm-file-icon ${tone}`}><Icon size={18} /></span>
+                          <div><b title={file.name}>{file.name}</b></div>
+                        </div>
+                        <span>{file.folder ? '—' : formatSize(file.size)}</span>
+                        <span>{file.modified ? formatDate(file.modified) : '—'}</span>
+                        <div className="fm-actions">
+                          {file.webUrl && <a className="fm-open" href={file.webUrl} target="_blank" rel="noopener noreferrer" title={`Open in ${DRIVE_NAMES[source]}`}><ExternalLink size={15} /> Open</a>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+          </section>
+        ) : (
+          <>
         <button className={`fm-drop ${dragging ? 'over' : ''}`} onClick={() => inputRef.current?.click()}>
           <UploadCloud size={22} />
           <span>{uploading ? `Uploading ${uploading} file${uploading > 1 ? 's' : ''}…` : 'Drag files here or click to upload'}</span>
@@ -266,6 +377,8 @@ export default function Dashboard({ user, theme, setTheme, onHome, onSignOut }) 
               </>
             )}
         </section>
+          </>
+        )}
       </main>
 
       {toast.text && <div className={`toast ${toast.type === 'error' ? 'toast-error' : ''}`} role="status">{toast.type === 'error' ? <X size={17} /> : <Check size={17} />} {toast.text}<button aria-label="Dismiss" onClick={() => setToast({ text: '', type: 'ok' })}><X size={15} /></button></div>}

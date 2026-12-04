@@ -29,7 +29,6 @@ const drives = [
   { name: "OneDrive", className: "onedrive", mark: "☁" },
   { name: "Dropbox", className: "dropbox", mark: "◆" },
   { name: "Box", className: "box", mark: "box" },
-  { name: "Mega", className: "mega", mark: "M" },
 ];
 
 const features = [
@@ -119,6 +118,19 @@ function App() {
   }, [toast]);
 
   // Logged-in visitors go to their dashboard; everyone else to the login screen.
+  // When a provider sends the browser back after the connect step the address is
+  // /?drive=connected&provider=google ; open the dashboard and show the result.
+  const [driveNotice, setDriveNotice] = useState(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get('drive');
+    if (!result) return;
+    setDriveNotice({ result, provider: params.get('provider') });
+    window.history.replaceState({}, '', window.location.pathname);
+    if (user) setShowDash(true); else setShowAuth(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const startAction = () => { setMenuOpen(false); if (user) setShowDash(true); else setShowAuth(true); };
   const signOut = (message) => {
     clearSession();
@@ -134,7 +146,7 @@ function App() {
 
   if (showAuth) return <AuthPage onBack={() => setShowAuth(false)} onAuthenticated={(nextUser) => { setUser(nextUser); setShowAuth(false); setShowDash(true); setToast(`Welcome back, ${nextUser.fullName}.`); }} />;
 
-  if (showDash && user) return <Dashboard user={user} theme={theme} setTheme={setTheme} onHome={() => setShowDash(false)} onSignOut={signOut} />;
+  if (showDash && user) return <Dashboard user={user} theme={theme} setTheme={setTheme} driveNotice={driveNotice} clearDriveNotice={() => setDriveNotice(null)} onHome={() => setShowDash(false)} onSignOut={signOut} />;
 
   return (
     <div className="app" id="top">
@@ -207,7 +219,7 @@ function App() {
 
               <div className="hero-microstats">
                 <span><b>5K+</b> users</span><i />
-                <span><b>5</b> cloud providers</span><i />
+                <span><b>4</b> cloud providers</span><i />
                 <span><b>24/7</b> access</span>
               </div>
 

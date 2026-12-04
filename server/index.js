@@ -3,11 +3,13 @@ import express from 'express';
 import session from 'express-session';
 import cors from 'cors';
 import path from 'path';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { fileURLToPath } from 'url';
 import { connectDB, isDbConnected, User } from './db.js';
 import { registerFileRoutes } from './files.js';
+import { registerDriveRoutes } from './drives.js';
 
 // Express instance
 const app = express();
@@ -15,6 +17,22 @@ const app = express();
 // Render (and most hosts) terminate HTTPS in front of the app; trust the proxy
 // so secure cookies and req.protocol work correctly.
 app.set('trust proxy', 1);
+
+// One secret signs the session cookie and the login tokens. If it is missing we
+// create a random one for this run (logins then end whenever the server
+// restarts) instead of falling back to a value that is public in the source code.
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+if (!process.env.SESSION_SECRET) {
+    console.error('[config] SESSION_SECRET is not set - using a temporary secret; users will be logged out on every restart.');
+}
+
+// Basic security headers
+app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+});
 
 // Middlewares
 app.use(cors({
@@ -24,7 +42,7 @@ app.use(cors({
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(session({
-    secret: process.env.SESSION_SECRET || 'fallback-secret-key',
+    secret: SESSION_SECRET,
     resave: false,
     saveUninitialized: true,
     // 'auto' = secure cookie over HTTPS (Render), plain cookie on http://localhost
@@ -33,6 +51,21 @@ app.use(session({
 
 // Connect to MongoDB Atlas (accounts are stored there, see db.js)
 connectDB();
+
+// Very small in-memory rate limiter for the routes that send e-mails or check
+// passwords (stops OTP e-mail spamming and password guessing).
+function rateLimit({ windowMs, max, message }) {
+    const hits = new Map();
+    setInterval(() => hits.clear(), windowMs).unref();
+    return (req, res, next) => {
+        const count = (hits.get(req.ip) || 0) + 1;
+        hits.set(req.ip, count);
+        if (count > max) return res.status(429).json({ message });
+        next();
+    };
+}
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, message: 'Too many attempts. Please wait a few minutes and try again.' });
+app.use(['/api/login', '/api/register', '/api/send-otp', '/api/verify-otp', '/api/forgot-password', '/api/reset-password'], authLimiter);
 
 function requireDb(req, res, next) {
     if (!isDbConnected()) {
@@ -46,7 +79,7 @@ function requireDb(req, res, next) {
 // JWTs are signed with the same secret used for session cookies, so only one
 // secret needs to be configured. Logged-in requests send the token back as
 // "Authorization: Bearer <token>".
-const JWT_SECRET = process.env.SESSION_SECRET || 'fallback-secret-key';
+const JWT_SECRET = SESSION_SECRET;
 
 function requireAuth(req, res, next) {
     const header = req.headers.authorization || '';
@@ -366,6 +399,9 @@ app.post('/api/reset-password', requireDb, async (req, res) => {
 // File storage routes for the dashboard (upload, list, download, rename,
 // delete, share links). See server/files.js.
 registerFileRoutes(app, { requireAuth, requireDb });
+
+// Connected cloud drives (Google Drive, OneDrive, Dropbox, Box). See server/drives.js.
+registerDriveRoutes(app, { requireAuth, requireDb, jwtSecret: JWT_SECRET });
 
 // Serve the built React frontend (run `npm run build` in the project root first)
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
