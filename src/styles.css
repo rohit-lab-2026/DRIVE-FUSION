@@ -597,3 +597,11 @@ button.fm-drive:hover { color:var(--blue); }
 :root[data-theme="dark"] .fm-drive-row.current, :root[data-theme="dark"] .fm-drive.current { background:#13233b; }
 :root[data-theme="dark"] .fm-open:hover { background:#13233b; }
 :root[data-theme="dark"] .fm-mini:hover { background:#3a1a1f; }
+
+/* Navbar theme toggle (was unstyled) + logged-in chip */
+.theme-toggle { width:40px; height:40px; display:inline-grid; place-items:center; border-radius:12px; border:1px solid #dbe5f6; background:#fff; color:#25314d; cursor:pointer; padding:0; box-shadow:0 4px 14px rgba(22,50,100,.06); transition:transform .18s, border-color .18s, color .18s; }
+.theme-toggle:hover { transform:translateY(-1px); border-color:#b9d0ff; color:#1768f6; }
+.mobile-actions .theme-toggle { width:44px; height:44px; }
+.user-chip { display:inline-flex; align-items:center; gap:9px; padding:5px 14px 5px 5px; border-radius:99px; border:1px solid #dbe5f6 !important; background:#fff !important; color:#14233f !important; }
+.user-dot { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-size:13px; font-weight:800; color:#fff; background:linear-gradient(135deg,#2563ff,#6d3df0); }
+:root[data-theme="dark"] .user-chip { background:#0e1b2d !important; border-color:#2a3b56 !important; color:#dbe6f7 !important; }

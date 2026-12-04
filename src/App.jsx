@@ -22,7 +22,7 @@ import {
 import referenceImage from "./assets/drivefusion-reference.png";
 import AuthPage from "./AuthPage";
 import Dashboard from "./Dashboard";
-import { clearSession } from "./api";
+import { clearSession, validateSession } from "./api";
 
 const drives = [
   { name: "Google Drive", className: "google", mark: "G" },
@@ -131,6 +131,12 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!user) return;
+    validateSession().then((ok) => { if (!ok) { setUser(null); setShowDash(false); } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const startAction = () => { setMenuOpen(false); if (user) setShowDash(true); else setShowAuth(true); };
   const signOut = (message) => {
     clearSession();
@@ -176,7 +182,7 @@ function App() {
             <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>
               {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
             </button>
-            <button className="login-link" onClick={startAction}>{user ? user.fullName : "Log In"}</button>
+            <button className={user ? "login-link user-chip" : "login-link"} onClick={startAction}>{user ? <><span className="user-dot">{(user.fullName || "U").trim().charAt(0).toUpperCase()}</span>{user.fullName}</> : "Log In"}</button>
             <button className="btn btn-primary nav-cta" onClick={() => scrollTo("cta")}>
               Get Started <ArrowRight size={17} />
             </button>
